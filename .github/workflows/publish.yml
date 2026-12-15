@@ -14,31 +14,33 @@ jobs:
     environment:
       name: "docker-hub"
       url: https://hub.docker.com/r/wdes/mail-autodiscover-autoconfig
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.run-on }}
     strategy:
       fail-fast: false
       max-parallel: 4
       matrix:
         include:
-          - { platform: "linux/arm/v6", internal-tag: "armv6" }
-          - { platform: "linux/arm/v7", internal-tag: "armv7" }
+          - { platform: "linux/arm/v6", internal-tag: "armv6", run-on: "ubuntu-latest", use-qemu: true }
+          - { platform: "linux/arm/v7", internal-tag: "armv7", run-on: "ubuntu-latest", use-qemu: true }
+          - { platform: "linux/arm64/v8", internal-tag: "arm64v8", run-on: "ubuntu-24.04-arm", use-qemu: false }
+          - { platform: "linux/386", internal-tag: "386", run-on: "ubuntu-latest", use-qemu: true }
           # Does not finish building
-          #- { platform: "linux/arm64/v8", internal-tag: "arm64v8" }
-          - { platform: "linux/386", internal-tag: "386" }
-          # Does not finish building
-          #- { platform: "linux/ppc64le", internal-tag: "ppc64le" }
-          - { platform: "linux/amd64", internal-tag: "amd64" }
+          #- { platform: "linux/ppc64le", internal-tag: "ppc64le", run-on: "ubuntu-latest", use-qemu: true }
+          - { platform: "linux/amd64", internal-tag: "amd64", run-on: "ubuntu-latest", use-qemu: false }
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       # https://github.com/docker/setup-qemu-action
       - name: Set up QEMU
-        uses: docker/setup-qemu-action@v3
+        uses: docker/setup-qemu-action@v4
+        if: ${{ matrix.use-qemu }}
       # https://github.com/docker/setup-buildx-action
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
+        uses: docker/setup-buildx-action@v4
       - name: Login to the registry
-        uses: docker/login-action@v3
+        uses: docker/login-action@v4
         with:
           registry: docker.io
           username: ${{ secrets.DOCKER_HUB_USER }}
@@ -66,25 +68,29 @@ jobs:
     name: Create the image manifest
     steps:
       - name: Login to the registry
-        uses: docker/login-action@v3
+        uses: docker/login-action@v4
         with:
           registry: docker.io
           username: ${{ secrets.DOCKER_HUB_USER }}
           password: ${{ secrets.DOCKER_HUB_PASSWORD }}
-      - name: Create the manifest
-        # docker.io/wdes/mail-autodiscover-autoconfig:arm64v8-latest \
+      - name: Create and push the manifests
         # docker.io/wdes/mail-autodiscover-autoconfig:ppc64le-latest \
+        env:
+          DOCKER_CLI_EXPERIMENTAL: enabled
         run: |
-          docker manifest create docker.io/wdes/mail-autodiscover-autoconfig:latest \
-              docker.io/wdes/mail-autodiscover-autoconfig:armv6-latest \
-              docker.io/wdes/mail-autodiscover-autoconfig:armv7-latest \
-              docker.io/wdes/mail-autodiscover-autoconfig:386-latest \
-              docker.io/wdes/mail-autodiscover-autoconfig:amd64-latest \
-              --amend
-      - name: Push the manifest
-        run: docker manifest push docker.io/wdes/mail-autodiscover-autoconfig:latest
+          # The release tag without the "v": v1.2.3 -> 1.2.3
+          for TAG in "${GITHUB_REF_NAME#v}" latest; do
+            docker manifest create "docker.io/wdes/mail-autodiscover-autoconfig:${TAG}" \
+                docker.io/wdes/mail-autodiscover-autoconfig:arm64v8-latest \
+                docker.io/wdes/mail-autodiscover-autoconfig:armv6-latest \
+                docker.io/wdes/mail-autodiscover-autoconfig:armv7-latest \
+                docker.io/wdes/mail-autodiscover-autoconfig:386-latest \
+                docker.io/wdes/mail-autodiscover-autoconfig:amd64-latest \
+                --amend
+            docker manifest push "docker.io/wdes/mail-autodiscover-autoconfig:${TAG}"
+          done
       - name: Inspect the manifest
-        run: docker manifest inspect docker.io/wdes/mail-autodiscover-autoconfig:latest
+        run: docker manifest inspect docker.io/wdes/mail-autodiscover-autoconfig:latest >> $GITHUB_STEP_SUMMARY
 
   tags-cleanup:
     environment:
@@ -100,8 +106,7 @@ jobs:
         include:
           - { platform: "linux/arm/v6", internal-tag: "armv6" }
           - { platform: "linux/arm/v7", internal-tag: "armv7" }
-          # Does not finish building
-          #- { platform: "linux/arm64/v8", internal-tag: "arm64v8" }
+          - { platform: "linux/arm64/v8", internal-tag: "arm64v8" }
           - { platform: "linux/386", internal-tag: "386" }
           # Does not finish building
           #- { platform: "linux/ppc64le", internal-tag: "ppc64le" }
@@ -131,7 +136,7 @@ jobs:
       - name: Remove PR container image via hub-tool
         run: |
           ./hub-tool tag rm --verbose --force docker.io/wdes/mail-autodiscover-autoconfig:${{ matrix.internal-tag }}-latest || true
-          ./hub-tool tag ls --verbose ocker.io/wdes/mail-autodiscover-autoconfig
+          ./hub-tool tag ls --verbose docker.io/wdes/mail-autodiscover-autoconfig
       - name: Logout hub-tool
         if: always()
         run: rm ~/.docker/config.json
@@ -183,27 +188,29 @@ jobs:
 
     steps:
       - name: Cache cargo registry
-        uses: actions/cache@v3
+        uses: actions/cache@v6
         with:
           path: ~/.cargo/registry
           key: ${{ runner.os }}-cargo-registry-${{ hashFiles('**/Cargo.lock') }}
       - name: Cache cargo index
-        uses: actions/cache@v3
+        uses: actions/cache@v6
         with:
           path: ~/.cargo/git
           key: ${{ runner.os }}-cargo-index-${{ hashFiles('**/Cargo.lock') }}
       - name: Cache cargo build
-        uses: actions/cache@v3
+        uses: actions/cache@v6
         with:
           path: target
           key: ${{ runner.os }}-cargo-build-target-${{ hashFiles('**/Cargo.lock') }}
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - name: Set up toolchain
         uses: actions-rs/toolchain@v1
         with:
           profile: minimal
-          toolchain: 1.72
+          toolchain: 1.96.1
           override: true
           target: ${{ matrix.arch }}-unknown-${{ matrix.os }}-${{ matrix.variant }}
       - name: Build
@@ -220,7 +227,7 @@ jobs:
         run: mv ./target/${{ matrix.arch }}-unknown-${{ matrix.os }}-${{ matrix.variant }}/release/mail-autodiscover-autoconfig ./builds/mail-autodiscover-autoconfig_${{ matrix.arch }}-unknown-${{ matrix.os }}-${{ matrix.variant }}
 
       - name: Upload Artifact
-        uses: actions/upload-artifact@v3
+        uses: actions/upload-artifact@v7
         with:
           name: mail-autodiscover-autoconfig_${{ matrix.arch }}-unknown-${{ matrix.os }}-${{ matrix.variant }}.tgz
           path: ./builds/*

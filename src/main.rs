@@ -7,7 +7,7 @@ extern crate serde_json;
 extern crate tera;
 
 use crate::dotenv::dotenv;
-use rocket_dyn_templates::Template;
+use rocket_dyn_templates::Templating;
 use std::env;
 
 pub mod host_header;
@@ -38,7 +38,7 @@ fn rocket() -> _ {
 
     let figment = rocket::Config::figment().merge(("ident", "Wdes Mail AutoDiscover-AutoConfig"));
 
-    let mut rocket = rocket::custom(figment).attach(Template::fairing()).mount(
+    let mut rocket = rocket::custom(figment).attach(Templating::new()).mount(
         "/",
         routes![
             routes::tech::index,
