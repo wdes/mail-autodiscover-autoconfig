@@ -267,6 +267,7 @@ mod tests {
     use super::*;
     use rocket::http::{Header, Status};
     use rocket::local::blocking::Client;
+    use rocket_dyn_templates::Templating;
 
     #[test]
     fn test_apple_mobileconfig_escapes_email() {
@@ -281,7 +282,7 @@ mod tests {
             ],
             || {
                 let rocket = rocket::build()
-                    .attach(Template::fairing())
+                    .attach(Templating::new())
                     .mount("/", routes![mail_autodiscover_apple_mobileconfig]);
                 let client = Client::tracked(rocket).unwrap();
                 let get = |uri: &'static str| {
