@@ -101,7 +101,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Build
-        uses: houseabsolute/actions-rust-cross@v1.0.8
+        uses: houseabsolute/actions-rust-cross@v1
         with:
           command: build
           target: ${{ matrix.arch }}-unknown-${{ matrix.os }}-${{ matrix.variant }}
