@@ -15,7 +15,7 @@ fn handle_mail_config_v11(host: HostHeader) -> AutoDiscoverXml {
     AutoDiscoverXml {
         domain: config.domain.to_string(),
         template: Template::render(
-            "xml/config-v1.1",
+            "xml/config-v1.1.xml",
             context! {
                 domain: config.domain,
                 display_name: config.display_name,
@@ -139,7 +139,7 @@ fn autodiscover_microsoft(
                 Ok(AutoDiscoverXml {
                     domain: config.domain.to_string(),
                     template: Template::render(
-                        "xml/autodiscover",
+                        "xml/autodiscover.xml",
                         context! {
                             domain: config.domain,
                             display_name: config.display_name,
@@ -154,7 +154,7 @@ fn autodiscover_microsoft(
                 let date = Local::now();
                 Err(AutoDiscoverXmlError {
                     template: Template::render(
-                        "xml/autodiscover-error",
+                        "xml/autodiscover-error.xml",
                         context! {
                             time: date.format("%H:%M:%S").to_string(),
                             id: date.format("%s").to_string(),
@@ -166,7 +166,7 @@ fn autodiscover_microsoft(
         None => Ok(AutoDiscoverXml {
             domain: config.domain.to_string(),
             template: Template::render(
-                "xml/autodiscover",
+                "xml/autodiscover.xml",
                 context! {
                     domain: config.domain,
                     display_name: config.display_name,

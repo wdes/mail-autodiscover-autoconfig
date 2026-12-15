@@ -6,7 +6,7 @@ use rocket_dyn_templates::{context, Template};
 #[get("/")]
 pub fn index(host: HostHeader) -> Template {
     Template::render(
-        "index",
+        "index.html",
         context! {
             name: host.base_domain
         },
@@ -16,7 +16,7 @@ pub fn index(host: HostHeader) -> Template {
 #[get("/apple")]
 pub fn apple(host: HostHeader) -> Template {
     Template::render(
-        "apple",
+        "apple.html",
         context! {
             name: host.base_domain
         },

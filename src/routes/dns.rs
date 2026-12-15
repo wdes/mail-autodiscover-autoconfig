@@ -11,7 +11,7 @@ pub fn dns_txt_zone(host: HostHeader) -> DnsTxtResponse {
     DnsTxtResponse {
         domain: config.domain.to_string(),
         template: Template::render(
-            "dns/zone",
+            "dns/zone.txt",
             context! {
                 domain: config.domain,
                 imap_hostname: config.imap_hostname,
@@ -27,6 +27,7 @@ mod tests {
     use super::*;
     use rocket::http::{Header, Status};
     use rocket::local::blocking::Client;
+    use rocket_dyn_templates::Templating;
 
     #[test]
     fn test_dns_txt_zone() {
@@ -39,7 +40,7 @@ mod tests {
             ],
             || {
                 let rocket = rocket::build()
-                    .attach(Template::fairing())
+                    .attach(Templating::new())
                     .mount("/", routes![dns_txt_zone]);
                 let client = Client::tracked(rocket).unwrap();
                 let response = client
