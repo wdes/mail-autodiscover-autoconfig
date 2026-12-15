@@ -185,7 +185,9 @@ jobs:
           - { os: linux, arch: powerpc64, variant: gnu }
           - { os: linux, arch: powerpc64le, variant: gnu }
 
-          - { os: linux, arch: sparc64, variant: gnu }
+          # sparc64-gnu fails to link (getrandom) with old cross glibc:
+          # https://github.com/cross-rs/cross/issues/1648
+          #- { os: linux, arch: sparc64, variant: gnu }
 
 
     steps:
