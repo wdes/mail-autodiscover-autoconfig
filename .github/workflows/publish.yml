@@ -58,6 +58,8 @@ jobs:
           # It makes: docker.io/wdes/mail-autodiscover-autoconfig:<arch>-latest a manifest list
           # And docker manifest create does not like that
           EXTRA_ARGS: "--provenance=false"
+          CACHE_FROM: "type=gha,scope=${{ matrix.internal-tag }}"
+          CACHE_TO: "type=gha,mode=max,scope=${{ matrix.internal-tag }}"
 
   create-final-image:
     environment:
