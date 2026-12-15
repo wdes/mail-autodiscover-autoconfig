@@ -39,6 +39,7 @@ LABEL org.label-schema.vendor="Wdes" \
     org.opencontainers.image.revision=${VCS_REF} \
     org.opencontainers.image.ref.name="latest"
 
+# openssl: the command is used to sign the Apple profiles
 # https://github.com/mischov/meeseeks/issues/98#issuecomment-636615680
 RUN apk add --no-cache --update openssl libgcc
 

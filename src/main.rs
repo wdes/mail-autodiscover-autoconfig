@@ -13,6 +13,7 @@ use std::env;
 pub mod host_header;
 pub mod resources;
 pub mod routes;
+pub mod signing;
 pub mod util;
 
 #[launch]
@@ -58,6 +59,7 @@ fn rocket() -> _ {
         ],
     );
     if cfg!(feature = "apple") {
+        println!("Apple profile signing: {}", signing::status());
         rocket = rocket.mount(
             "/",
             routes![
