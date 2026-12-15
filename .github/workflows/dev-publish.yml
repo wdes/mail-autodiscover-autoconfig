@@ -86,7 +86,10 @@ jobs:
           - { os: linux, arch: powerpc64, variant: gnu }
           - { os: linux, arch: powerpc64le, variant: gnu }
 
-          # sparc64-gnu fails to link (getrandom) with old cross glibc:
+          # sparc64-gnu fails with "undefined reference to `getrandom`" (needs
+          # glibc >= 2.25): actions-rs/cargo@v1 installs cross 0.2.5 from
+          # crates.io (version cannot be pinned, actions-rs/cargo#156), whose
+          # sparc64 image ships glibc 2.23 — see cross-rs/cross#1648:
           # https://github.com/cross-rs/cross/issues/1648
           #- { os: linux, arch: sparc64, variant: gnu }
 
