@@ -21,7 +21,7 @@ tmpdir="${TMPDIR:-/tmp}/$pkgname-tmpdir"
 
 export VERGEN_GIT_SHA="unknown"
 export VERGEN_GIT_BRANCH="unknown"
-export CARGO_TARGET_DIR="$tmpdir/target"
+export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$tmpdir/target}"
 
 prepare() {
 	default_prepare
@@ -34,7 +34,7 @@ build() {
 }
 
 check() {
-	cargo test --frozen
+	cargo auditable test --release --frozen
 }
 
 package() {

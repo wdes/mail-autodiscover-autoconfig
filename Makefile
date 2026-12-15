@@ -7,6 +7,8 @@ PLATFORM ?= linux/amd64
 ACTION ?= load
 PROGRESS_MODE ?= plain
 EXTRA_ARGS ?=
+CACHE_FROM ?=
+CACHE_TO ?=
 
 .PHONY: build build-release test test-coverage validate format docker-build
 
@@ -46,6 +48,8 @@ docker-build:
 		--build-arg BUILD_DATE="$(shell date -u +"%Y-%m-%dT%H:%M:%SZ")" \
 		--build-arg RELEASE_VERSION="$(shell grep -P -m 1 '^version = ".*"$$' Cargo.toml | cut -d '"' -f 2)" \
 		--$(ACTION) \
+		$(if $(CACHE_FROM),--cache-from $(CACHE_FROM)) \
+		$(if $(CACHE_TO),--cache-to $(CACHE_TO)) \
 		$(EXTRA_ARGS) \
 		--file docker/Dockerfile \
 		./

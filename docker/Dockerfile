@@ -1,8 +1,30 @@
-FROM alpine:3.24 as build-env
+FROM alpine:3.24 AS cargo-deps
+
+ENV VERGEN_GIT_SHA="unknown" \
+    VERGEN_GIT_BRANCH="unknown"
+RUN apk add --no-cache abuild cargo cargo-auditable
 
 WORKDIR /workspace/mail-autodiscover-autoconfig
-COPY . ./
+COPY Cargo.toml Cargo.lock ./
+COPY src/build.rs src/build.rs
+RUN mkdir -p src \
+    && echo 'fn main() {}' > src/main.rs \
+    && . /usr/share/abuild/default.conf \
+    && cargo fetch --locked \
+    && cargo auditable build --release --frozen
+
+FROM alpine:3.24 as build-env
+
 RUN apk add --no-cache --update alpine-sdk cargo cargo-auditable
+
+WORKDIR /workspace/mail-autodiscover-autoconfig
+COPY --from=cargo-deps /root/.cargo /root/.cargo
+COPY --from=cargo-deps /workspace/mail-autodiscover-autoconfig/target /workspace/mail-autodiscover-autoconfig/target
+COPY . ./
+ENV VERGEN_GIT_SHA="unknown" \
+    VERGEN_GIT_BRANCH="unknown" \
+    CARGO_HOME="/root/.cargo" \
+    CARGO_TARGET_DIR="/workspace/mail-autodiscover-autoconfig/target"
 RUN abuild-keygen -a -n \
     && cp /root/.abuild/*.rsa.pub /etc/apk/keys/ \
     && abuild -F -P /workspace/packages
