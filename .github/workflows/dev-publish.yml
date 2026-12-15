@@ -174,9 +174,8 @@ jobs:
           # Does not finish building
           #- { internal-tag: "ppc64le" }
           - { internal-tag: "amd64" }
-          # Not enabled yet
-          #- { internal-tag: "riscv64" }
-          #- { internal-tag: "s390x" }
+          - { internal-tag: "riscv64" }
+          - { internal-tag: "s390x" }
     steps:
       - name: Download the docker image
         uses: actions/download-artifact@v8
@@ -213,17 +212,16 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
       # Do not delete the <arch>-edge tags after this: on ghcr.io that deletes the images of the manifest
       - name: Create the manifest
-        # Not enabled yet:
-        # ghcr.io/wdes/mail-autodiscover-autoconfig/mail-autodiscover-autoconfig:ppc64le-edge \
-        # ghcr.io/wdes/mail-autodiscover-autoconfig/mail-autodiscover-autoconfig:riscv64-edge \
-        # ghcr.io/wdes/mail-autodiscover-autoconfig/mail-autodiscover-autoconfig:s390x-edge \
+        # Not enabled yet: ppc64le-edge
         run: |
           docker manifest create ghcr.io/wdes/mail-autodiscover-autoconfig/mail-autodiscover-autoconfig:edge \
               ghcr.io/wdes/mail-autodiscover-autoconfig/mail-autodiscover-autoconfig:arm64v8-edge \
               ghcr.io/wdes/mail-autodiscover-autoconfig/mail-autodiscover-autoconfig:armv6-edge \
               ghcr.io/wdes/mail-autodiscover-autoconfig/mail-autodiscover-autoconfig:armv7-edge \
               ghcr.io/wdes/mail-autodiscover-autoconfig/mail-autodiscover-autoconfig:386-edge \
-              ghcr.io/wdes/mail-autodiscover-autoconfig/mail-autodiscover-autoconfig:amd64-edge
+              ghcr.io/wdes/mail-autodiscover-autoconfig/mail-autodiscover-autoconfig:amd64-edge \
+              ghcr.io/wdes/mail-autodiscover-autoconfig/mail-autodiscover-autoconfig:riscv64-edge \
+              ghcr.io/wdes/mail-autodiscover-autoconfig/mail-autodiscover-autoconfig:s390x-edge
       - name: Push the manifest
         run: docker manifest push ghcr.io/wdes/mail-autodiscover-autoconfig/mail-autodiscover-autoconfig:edge
       - name: Inspect the manifest
