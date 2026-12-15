@@ -9,6 +9,8 @@ permissions:
 
 env:
   RUST_VERSION: "1.96.1"
+  VERGEN_GIT_SHA: ${{ github.sha }}
+  VERGEN_GIT_BRANCH: ${{ github.ref_name }}
 
 jobs:
   build_and_test:
@@ -21,6 +23,8 @@ jobs:
         uses: actions/checkout@v7
         with:
           persist-credentials: false
+      - name: Mark the workspace as a safe Git directory
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
       - name: Install openssl
         run: |
           apt-get update
