@@ -35,7 +35,7 @@ jobs:
         uses: actions-rs/toolchain@v1
         with:
           profile: minimal
-          toolchain: 1.72
+          toolchain: 1.96.1
           override: true
       - name: Build
         uses: actions-rs/cargo@v1
