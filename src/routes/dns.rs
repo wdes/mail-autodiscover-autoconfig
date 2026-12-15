@@ -13,6 +13,7 @@ pub fn dns_txt_zone(host: HostHeader) -> DnsTxtResponse {
         template: Template::render(
             "dns/zone",
             context! {
+                domain: config.domain,
                 imap_hostname: config.imap_hostname,
                 pop_hostname: config.pop_hostname,
                 smtp_hostname: config.smtp_hostname,
@@ -24,4 +25,35 @@ pub fn dns_txt_zone(host: HostHeader) -> DnsTxtResponse {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use rocket::http::{Header, Status};
+    use rocket::local::blocking::Client;
+
+    #[test]
+    fn test_dns_txt_zone() {
+        temp_env::with_vars(
+            vec![
+                ("CUSTOM_DOMAINS", None),
+                ("IMAP_HOSTNAME", Some("imap.custom.tld")),
+                ("POP_HOSTNAME", Some("pop.custom.tld")),
+                ("SMTP_HOSTNAME", Some("smtp.custom.tld")),
+            ],
+            || {
+                let rocket = rocket::build()
+                    .attach(Template::fairing())
+                    .mount("/", routes![dns_txt_zone]);
+                let client = Client::tracked(rocket).unwrap();
+                let response = client
+                    .get("/dns-zone")
+                    .header(Header::new("Host", "autoconfig.example.org"))
+                    .dispatch();
+
+                assert_eq!(Status::Ok, response.status());
+                let zone = response.into_string().unwrap();
+                assert!(zone.contains("_imaps._tcp.example.org.\tSRV\t0\t1\t993\timap.custom.tld."));
+                assert!(zone.contains("_pop3s._tcp.example.org.\tSRV\t0\t1\t995\tpop.custom.tld."));
+                assert!(zone
+                    .contains("_submissions._tcp.example.org.\tSRV\t0\t1\t465\tsmtp.custom.tld."));
+            },
+        );
+    }
 }
