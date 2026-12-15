@@ -20,13 +20,13 @@ jobs:
       max-parallel: 4
       matrix:
         include:
-          - { platform: "linux/arm/v6", internal-tag: "armv6", run-on: "ubuntu-latest" }
-          - { platform: "linux/arm/v7", internal-tag: "armv7", run-on: "ubuntu-latest" }
-          - { platform: "linux/arm64/v8", internal-tag: "arm64v8", run-on: "ubuntu-24.04-arm" }
-          - { platform: "linux/386", internal-tag: "386", run-on: "ubuntu-latest" }
+          - { platform: "linux/arm/v6", internal-tag: "armv6", run-on: "ubuntu-latest", use-qemu: true }
+          - { platform: "linux/arm/v7", internal-tag: "armv7", run-on: "ubuntu-latest", use-qemu: true }
+          - { platform: "linux/arm64/v8", internal-tag: "arm64v8", run-on: "ubuntu-24.04-arm", use-qemu: false }
+          - { platform: "linux/386", internal-tag: "386", run-on: "ubuntu-latest", use-qemu: true }
           # Does not finish building
-          #- { platform: "linux/ppc64le", internal-tag: "ppc64le", run-on: "ubuntu-latest" }
-          - { platform: "linux/amd64", internal-tag: "amd64", run-on: "ubuntu-latest" }
+          #- { platform: "linux/ppc64le", internal-tag: "ppc64le", run-on: "ubuntu-latest", use-qemu: true }
+          - { platform: "linux/amd64", internal-tag: "amd64", run-on: "ubuntu-latest", use-qemu: false }
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -35,6 +35,7 @@ jobs:
       # https://github.com/docker/setup-qemu-action
       - name: Set up QEMU
         uses: docker/setup-qemu-action@v4
+        if: ${{ matrix.use-qemu }}
       # https://github.com/docker/setup-buildx-action
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4
@@ -74,6 +75,8 @@ jobs:
           password: ${{ secrets.DOCKER_HUB_PASSWORD }}
       - name: Create and push the manifests
         # docker.io/wdes/mail-autodiscover-autoconfig:ppc64le-latest \
+        env:
+          DOCKER_CLI_EXPERIMENTAL: enabled
         run: |
           # The release tag without the "v": v1.2.3 -> 1.2.3
           for TAG in "${GITHUB_REF_NAME#v}" latest; do
@@ -87,7 +90,7 @@ jobs:
             docker manifest push "docker.io/wdes/mail-autodiscover-autoconfig:${TAG}"
           done
       - name: Inspect the manifest
-        run: docker manifest inspect docker.io/wdes/mail-autodiscover-autoconfig:latest
+        run: docker manifest inspect docker.io/wdes/mail-autodiscover-autoconfig:latest >> $GITHUB_STEP_SUMMARY
 
   tags-cleanup:
     environment:
