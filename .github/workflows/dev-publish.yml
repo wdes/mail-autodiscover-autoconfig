@@ -90,7 +90,7 @@ jobs:
           - { os: linux, arch: powerpc64le, variant: gnu }
 
           # cross 0.2.5 ships a glibc 2.23 image for sparc64, which lacks getrandom (cross-rs/cross#1648)
-          # TODO: switch to a stable cross release once one exists after v0.2.5 (cross-rs/cross#1290)
+          # TODO: switch to a stable cross release once one exists after v0.2.5 (cross-rs/cross#1290), last-checked: 15-12-2026
           - { os: linux, arch: sparc64, variant: gnu, cross-version: "17db83221de3a263e30ffadd82f8f87ba80fd25b" }
 
     steps:
