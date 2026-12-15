@@ -74,6 +74,11 @@ services:
             IMAP_HOSTNAME: imap.mails.provider.tld
             POP_HOSTNAME: pop.mails.provider.tld
             SMTP_HOSTNAME: smtp.mails.provider.tld
+            # (optional) Sign the Apple profile, see "Sign the Apple profile"
+            # SIGN_CERT: /etc/letsencrypt/live/domain.tld/fullchain.pem
+            # SIGN_KEY: /etc/letsencrypt/live/domain.tld/privkey.pem
+        # volumes:
+        #     - /etc/letsencrypt:/etc/letsencrypt:ro
 ```
 
 ### Install on Apple
@@ -85,7 +90,90 @@ services:
 - Click install on the profile, enter your password
 - You can go back to your Mail app, the email configured
 
-NB: Is Apple signing implemented: No. Will it be: maybe, if someone/I figures it out ^^
+### Sign the Apple profile
+
+By default the profile is not signed, and Apple devices show it as such. To sign it, set these variables to the paths of PEM files:
+
+| Variable | Content |
+| -------- | ------- |
+| `SIGN_CERT` | The certificate. The file can also contain the intermediate certificates after it (`fullchain.pem`, `tls.crt`). |
+| `SIGN_KEY` | The private key of the certificate, without a passphrase. |
+| `SIGN_CHAIN` | Optional: the intermediate certificates, when `SIGN_CERT` does not contain them (`chain.pem`). |
+
+- The profile is sent as a DER encoded CMS/PKCS#7 SignedData.
+- The certificate has to be issued by an authority that the devices trust, and the intermediate certificates have to be included.
+- If the variables are not set, or if the signature fails, the profile is sent without a signature. The reason of a failure is in the logs.
+- The logs show at startup if signing works: `Apple profile signing: enabled`.
+- The files are read for each profile: there is no need to restart after a certificate renewal.
+- The Docker image has all that is needed. Only if you run the binary without Docker, install the `openssl` command on your system.
+
+#### Docker with Let's Encrypt
+
+```yml
+        environment:
+            SIGN_CERT: /etc/letsencrypt/live/domain.tld/fullchain.pem
+            SIGN_KEY: /etc/letsencrypt/live/domain.tld/privkey.pem
+        volumes:
+            - /etc/letsencrypt:/etc/letsencrypt:ro
+```
+
+Mount all of `/etc/letsencrypt`: the files in `live` are links to the ones in `archive`.
+
+#### Kubernetes
+
+Mount the existing TLS secret (the one of your Ingress or from cert-manager, for example) and set the paths in the ConfigMap:
+
+```yml
+apiVersion: v1
+kind: ConfigMap
+metadata:
+    name: mail-autodiscover-autoconfig
+data:
+    ROCKET_PROFILE: production
+    ROCKET_ADDRESS: "0.0.0.0"
+    ROCKET_PORT: "80"
+    # Re-generate the two UUIDs below
+    APPLE_MAIL_UUID: ff83a13b-c4e6-41c5-bf54-0a244bb3bf5d
+    APPLE_PROFILE_UUID: b8e39daa-64a3-4928-bb86-cb4b551fdd57
+    IMAP_HOSTNAME: imap.mails.provider.tld
+    POP_HOSTNAME: pop.mails.provider.tld
+    SMTP_HOSTNAME: smtp.mails.provider.tld
+    SIGN_CERT: /etc/sign/tls.crt
+    SIGN_KEY: /etc/sign/tls.key
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+    name: mail-autodiscover-autoconfig
+spec:
+    selector:
+        matchLabels:
+            app: mail-autodiscover-autoconfig
+    template:
+        metadata:
+            labels:
+                app: mail-autodiscover-autoconfig
+        spec:
+            containers:
+                - name: mail-autodiscover-autoconfig
+                  image: wdes/mail-autodiscover-autoconfig:latest
+                  ports:
+                      - containerPort: 80
+                  envFrom:
+                      - configMapRef:
+                            name: mail-autodiscover-autoconfig
+                  volumeMounts:
+                      - name: sign
+                        mountPath: /etc/sign
+                        readOnly: true
+            volumes:
+                - name: sign
+                  secret:
+                      # An existing secret of type kubernetes.io/tls, in the same namespace
+                      secretName: domain-tld-tls
+```
+
+Do not mount the files with `subPath`: they would not be updated after a renewal.
 
 ### Technical compilation aspects
 

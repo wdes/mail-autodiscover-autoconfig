@@ -1,13 +1,15 @@
 use crate::host_header::HostHeader;
-use crate::resources::AppleResponse::AppleResponse;
+use crate::resources::AppleResponse::{AppleProfile, AppleResponse};
 use crate::resources::AutoDiscoverJson::{AutoDiscoverJson, AutoDiscoverJsonError};
 use crate::resources::AutoDiscoverXml::{
     AutoDiscoverXml, AutoDiscoverXmlError, AutoDiscoverXmlPayload,
 };
+use crate::signing::sign_profile;
 use crate::util::{get_config_for_domain, Config};
 use chrono::Local;
+use rocket::http::Status;
 use rocket::serde::json::Json;
-use rocket_dyn_templates::{context, Template};
+use rocket_dyn_templates::{context, Metadata, Template};
 use std::env;
 
 fn handle_mail_config_v11(host: HostHeader) -> AutoDiscoverXml {
@@ -236,16 +238,19 @@ pub fn post_mail_autodiscover_microsoft_camel_case(
 
 // iOS / Apple Mail (/email.mobileconfig?email=username@domain.com or /email.mobileconfig?email=username)
 #[get("/email.mobileconfig?<email>")]
-pub fn mail_autodiscover_apple_mobileconfig(host: HostHeader, email: &str) -> AppleResponse {
+pub async fn mail_autodiscover_apple_mobileconfig(
+    host: HostHeader<'_>,
+    email: &str,
+    templates: Metadata<'_>,
+) -> Result<AppleResponse, Status> {
     let config: Config = get_config_for_domain(&host.base_domain);
     let mail_uuid: String = env::var("APPLE_MAIL_UUID").expect("APPLE_MAIL_UUID must be set");
     let profile_uuid: String =
         env::var("APPLE_PROFILE_UUID").expect("APPLE_PROFILE_UUID must be set");
 
     // See :https://developer.apple.com/business/documentation/Configuration-Profile-Reference.pdf
-    AppleResponse {
-        domain: config.domain.to_string(),
-        template: Template::render(
+    let (_, xml) = templates
+        .render(
             "xml/email_mobileconfig",
             context! {
                 domain: config.domain,
@@ -258,14 +263,23 @@ pub fn mail_autodiscover_apple_mobileconfig(host: HostHeader, email: &str) -> Ap
                 mail_uuid: mail_uuid,
                 profile_uuid: profile_uuid,
             },
-        ),
-    }
+        )
+        .ok_or(Status::InternalServerError)?;
+
+    Ok(AppleResponse {
+        domain: config.domain.to_string(),
+        profile: match sign_profile(&xml).await {
+            Some(signed) => AppleProfile::Signed(signed),
+            None => AppleProfile::Plain(xml),
+        },
+    })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use rocket::http::{Header, Status};
+    use crate::signing::tests::TestCerts;
+    use rocket::http::Header;
     use rocket::local::blocking::Client;
 
     #[test]
@@ -278,6 +292,9 @@ mod tests {
                 ("SMTP_HOSTNAME", Some("smtp.custom.tld")),
                 ("APPLE_MAIL_UUID", Some("mail-uuid")),
                 ("APPLE_PROFILE_UUID", Some("profile-uuid")),
+                ("SIGN_CERT", None),
+                ("SIGN_KEY", None),
+                ("SIGN_CHAIN", None),
             ],
             || {
                 let rocket = rocket::build()
@@ -307,6 +324,71 @@ mod tests {
                 assert!(profile.contains("b&amp;c</string>"));
             },
         );
+    }
+
+    #[test]
+    fn test_apple_mobileconfig_escapes_host() {
+        let (_, profile) = get_apple_profile("a</string><key>Injected</key>.tld", None, None);
+        let profile = String::from_utf8(profile).unwrap();
+        assert!(!profile.contains("<key>Injected</key>"));
+        assert!(profile.contains("&lt;key&gt;Injected&lt;"));
+    }
+
+    #[test]
+    fn test_apple_mobileconfig_signed() {
+        let certs = TestCerts::new("route");
+        let host = "autoconfig.example.org";
+        let (plain_type, plain) = get_apple_profile(host, None, None);
+        assert_eq!(
+            "application/x-apple-aspen-config; charset=utf-8",
+            plain_type
+        );
+        assert!(plain.starts_with(b"<?xml"));
+
+        let cert = certs.path("fullchain.pem");
+        let (signed_type, signed) =
+            get_apple_profile(host, Some(&cert), Some(&certs.path("privkey.pem")));
+        assert_eq!("application/x-apple-aspen-config", signed_type);
+        assert_eq!(plain, certs.verify(&signed));
+
+        // Not signed when the signature fails or when the configuration is not complete
+        let unsigned = (plain_type, plain);
+        let missing = certs.path("missing.pem");
+        assert_eq!(
+            unsigned,
+            get_apple_profile(host, Some(&cert), Some(&missing))
+        );
+        assert_eq!(unsigned, get_apple_profile(host, Some(&cert), None));
+    }
+
+    // Returns the content type and the body
+    fn get_apple_profile(host: &str, cert: Option<&str>, key: Option<&str>) -> (String, Vec<u8>) {
+        temp_env::with_vars(
+            vec![
+                ("CUSTOM_DOMAINS", None),
+                ("IMAP_HOSTNAME", Some("imap.custom.tld")),
+                ("POP_HOSTNAME", Some("pop.custom.tld")),
+                ("SMTP_HOSTNAME", Some("smtp.custom.tld")),
+                ("APPLE_MAIL_UUID", Some("mail-uuid")),
+                ("APPLE_PROFILE_UUID", Some("profile-uuid")),
+                ("SIGN_CERT", cert),
+                ("SIGN_KEY", key),
+                ("SIGN_CHAIN", None),
+            ],
+            || {
+                let rocket = rocket::build()
+                    .attach(Template::fairing())
+                    .mount("/", routes![mail_autodiscover_apple_mobileconfig]);
+                let client = Client::tracked(rocket).unwrap();
+                let response = client
+                    .get("/email.mobileconfig?email=user%40example.org")
+                    .header(Header::new("Host", host.to_string()))
+                    .dispatch();
+                assert_eq!(Status::Ok, response.status());
+                let content_type = response.headers().get_one("Content-Type").unwrap();
+                (content_type.to_string(), response.into_bytes().unwrap())
+            },
+        )
     }
 
     #[test]
