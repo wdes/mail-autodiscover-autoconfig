@@ -4,6 +4,10 @@ permissions:
   contents: read
   packages: write
 
+concurrency:
+  group: dev-publish
+  cancel-in-progress: true
+
 on:
   push:
 
