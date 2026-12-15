@@ -3,6 +3,7 @@ name: Publish Docker image
 permissions:
   contents: read
   packages: write
+  actions: read
 
 concurrency:
   group: dev-publish
@@ -10,6 +11,10 @@ concurrency:
 
 on:
   push:
+    branches:
+      - "*"
+    tags-ignore:
+      - "*"
 
 jobs:
   untagged-cleanup:
@@ -131,8 +136,44 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
+  locate-build:
+    name: Find the Build docker image run
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+    outputs:
+      run-id: ${{ steps.find.outputs.run-id }}
+    steps:
+      - name: Wait for the Build docker image run for this commit
+        id: find
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          while :; do
+            run_id=""
+            status=""
+            conclusion=""
+            read -r run_id status conclusion <<<"$(gh run list --workflow=build.yml --commit "$GITHUB_SHA" --limit 1 --json databaseId,status,conclusion --jq '.[0] | "\(.databaseId) \(.status) \(.conclusion // "")"' 2>/dev/null || true)" || true
+            if [ -z "${run_id:-}" ]; then
+              echo "Waiting for the Build docker image run for $GITHUB_SHA to appear..."
+            elif [ "$status" = "completed" ]; then
+              if [ "$conclusion" != "success" ]; then
+                echo "::error::Build docker image run $run_id for $GITHUB_SHA concluded with '$conclusion'"
+                exit 1
+              fi
+              echo "run-id=$run_id" >> "$GITHUB_OUTPUT"
+              echo "Reusing docker images from Build docker image run $run_id"
+              exit 0
+            else
+              echo "Waiting for Build docker image run $run_id ($status)..."
+            fi
+            sleep 20
+          done
+
   build-image:
-    runs-on: ${{ matrix.run-on }}
+    runs-on: ubuntu-latest
+    needs: locate-build
     environment:
       name: "github-registry"
       url: https://github.com/orgs/wdes/packages?repo_name=mail-autodiscover-autoconfig
@@ -141,43 +182,32 @@ jobs:
       max-parallel: 4
       matrix:
         include:
-          - { platform: "linux/arm/v6", internal-tag: "armv6", run-on: "ubuntu-latest" }
-          - { platform: "linux/arm/v7", internal-tag: "armv7", run-on: "ubuntu-latest" }
-          - { platform: "linux/arm64/v8", internal-tag: "arm64v8", run-on: "ubuntu-24.04-arm" }
-          - { platform: "linux/386", internal-tag: "386", run-on: "ubuntu-latest" }
+          - { internal-tag: "armv6" }
+          - { internal-tag: "armv7" }
+          - { internal-tag: "arm64v8" }
+          - { internal-tag: "386" }
           # Does not finish building
-          #- { platform: "linux/ppc64le", internal-tag: "ppc64le", run-on: "ubuntu-latest" }
-          - { platform: "linux/amd64", internal-tag: "amd64", run-on: "ubuntu-latest" }
+          #- { internal-tag: "ppc64le" }
+          - { internal-tag: "amd64" }
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v7
+      - name: Download the docker image
+        uses: actions/download-artifact@v8
         with:
-          persist-credentials: false
-      # https://github.com/docker/setup-qemu-action
-      - name: Set up QEMU
-        uses: docker/setup-qemu-action@v4
-      # https://github.com/docker/setup-buildx-action
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v4
+          name: docker-image-${{ matrix.internal-tag }}
+          path: .
+          run-id: ${{ needs.locate-build.outputs.run-id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
       - name: Login to the registry
         uses: docker/login-action@v4
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Build and push image
-        run: make docker-build
-        env:
-          DOCKER_BUILDKIT: 1
-          BUILDKIT_MULTI_PLATFORM: "false"
-          PLATFORM: ${{ matrix.platform }}
-          IMAGE_TAG: "ghcr.io/wdes/mail-autodiscover-autoconfig/mail-autodiscover-autoconfig:${{ matrix.internal-tag }}-edge"
-          ACTION: push
-          # Disable provenance to remove the attestation from the pushed image
-          # See: https://github.com/docker/buildx/issues/1509
-          # It makes: ghcr.io/wdes/mail-autodiscover-autoconfig/mail-autodiscover-autoconfig:<arch>-edge a manifest list
-          # And docker manifest create does not like that
-          EXTRA_ARGS: "--provenance=false"
+      - name: Tag and push image
+        run: |
+          docker load --input "image-${{ matrix.internal-tag }}.tar"
+          docker tag "mail-autodiscover-autoconfig:${{ matrix.internal-tag }}-ci" "ghcr.io/wdes/mail-autodiscover-autoconfig/mail-autodiscover-autoconfig:${{ matrix.internal-tag }}-edge"
+          docker push "ghcr.io/wdes/mail-autodiscover-autoconfig/mail-autodiscover-autoconfig:${{ matrix.internal-tag }}-edge"
 
   create-final-image:
     runs-on: ubuntu-latest

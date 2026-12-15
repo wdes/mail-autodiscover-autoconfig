@@ -3,6 +3,10 @@ name: Build docker image
 permissions:
     contents: read
 
+concurrency:
+    group: build-docker-${{ github.ref }}
+    cancel-in-progress: true
+
 on:
     push:
         branches:
@@ -19,14 +23,14 @@ jobs:
             max-parallel: 4
             matrix:
                 include:
-                  - { platform: "linux/386", run-on: "ubuntu-latest", use-qemu: true }
-                  - { platform: "linux/amd64", run-on: "ubuntu-latest", use-qemu: false }
+                  - { platform: "linux/386", internal-tag: "386", run-on: "ubuntu-latest", use-qemu: true }
+                  - { platform: "linux/amd64", internal-tag: "amd64", run-on: "ubuntu-latest", use-qemu: false }
                   # Does not finish building
-                  #- { platform: "linux/ppc64le", run-on: "ubuntu-latest", use-qemu: true }
+                  #- { platform: "linux/ppc64le", internal-tag: "ppc64le", run-on: "ubuntu-latest", use-qemu: true }
                   # Do not use arm to build armv6, it is much slower
-                  - { platform: "linux/arm/v6", run-on: "ubuntu-latest", use-qemu: true }
-                  - { platform: "linux/arm/v7", run-on: "ubuntu-latest", use-qemu: true }
-                  - { platform: "linux/arm64/v8", run-on: "ubuntu-24.04-arm", use-qemu: false }
+                  - { platform: "linux/arm/v6", internal-tag: "armv6", run-on: "ubuntu-latest", use-qemu: true }
+                  - { platform: "linux/arm/v7", internal-tag: "armv7", run-on: "ubuntu-latest", use-qemu: true }
+                  - { platform: "linux/arm64/v8", internal-tag: "arm64v8", run-on: "ubuntu-24.04-arm", use-qemu: false }
 
         steps:
             - name: Checkout repository
@@ -45,3 +49,18 @@ jobs:
               env:
                 DOCKER_BUILDKIT: 1
                 PLATFORM: ${{ matrix.platform }}
+                IMAGE_TAG: "mail-autodiscover-autoconfig:${{ matrix.internal-tag }}-ci"
+                CACHE_FROM: "type=gha,scope=${{ matrix.internal-tag }}"
+                CACHE_TO: "type=gha,mode=max,scope=${{ matrix.internal-tag }}"
+                # Disable provenance to remove the attestation from the image
+                # so the exported image is a simple image and not a manifest list
+                EXTRA_ARGS: "--provenance=false"
+            - name: Export docker image
+              run: docker save "mail-autodiscover-autoconfig:${{ matrix.internal-tag }}-ci" -o "image-${{ matrix.internal-tag }}.tar"
+            - name: Upload docker image
+              uses: actions/upload-artifact@v7
+              with:
+                  name: docker-image-${{ matrix.internal-tag }}
+                  path: image-${{ matrix.internal-tag }}.tar
+                  if-no-files-found: error
+                  retention-days: 1
