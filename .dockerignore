@@ -3,6 +3,8 @@
 !/templates
 !/Cargo.toml
 !/Cargo.lock
+!/APKBUILD
+!/LICENSE
 !/.git
 /.git/*config*
 /.git/smartgit

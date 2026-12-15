@@ -1,11 +1,11 @@
 FROM alpine:3.24 as build-env
 
-WORKDIR /workspace
+WORKDIR /workspace/mail-autodiscover-autoconfig
 COPY . ./
-RUN apk add --no-cache --update musl-dev openssl-dev rust cargo
-RUN cargo test --release
-# https://users.rust-lang.org/t/sigsegv-with-program-linked-against-openssl-in-an-alpine-container/52172
-RUN RUSTFLAGS="-C target-feature=-crt-static" cargo build --release
+RUN apk add --no-cache --update alpine-sdk cargo cargo-auditable
+RUN abuild-keygen -a -n \
+    && cp /root/.abuild/*.rsa.pub /etc/apk/keys/ \
+    && abuild -F -P /workspace/packages
 
 FROM alpine:3.24 as runtime
 
@@ -43,7 +43,8 @@ LABEL org.label-schema.vendor="Wdes" \
 RUN apk add --no-cache --update openssl libgcc
 
 ENV ROCKET_TEMPLATE_DIR="/usr/lib/mail-autodiscover-autoconfig/templates"
-COPY --from=build-env /workspace/templates /usr/lib/mail-autodiscover-autoconfig/templates
-COPY --from=build-env /workspace/target/release/mail-autodiscover-autoconfig /usr/bin
+COPY --from=build-env /workspace/packages/workspace/*/mail-autodiscover-autoconfig-*.apk /tmp/
+RUN apk add --no-cache --allow-untrusted --force-non-repository /tmp/mail-autodiscover-autoconfig-*.apk \
+    && rm -f /tmp/mail-autodiscover-autoconfig-*.apk
 
 ENTRYPOINT [ "mail-autodiscover-autoconfig" ]
