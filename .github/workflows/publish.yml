@@ -169,6 +169,8 @@ jobs:
           - { os: linux, arch: aarch64, variant: musl }
 
           - { os: linux, arch: riscv64gc, variant: gnu }
+          # cross 0.2.5 has no loongarch64 image, use the newer cross commit
+          - { os: linux, arch: loongarch64, variant: gnu, cross-version: "17db83221de3a263e30ffadd82f8f87ba80fd25b" }
 
           - { os: linux, arch: arm, variant: gnueabi }
           - { os: linux, arch: arm, variant: gnueabihf }

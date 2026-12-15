@@ -60,6 +60,9 @@ jobs:
           # Toolchain not found
           #- { os: linux, arch: riscv64gc, variant: musl }
 
+          # cross 0.2.5 has no loongarch64 image, use the newer cross commit
+          - { os: linux, arch: loongarch64, variant: gnu, cross-version: "17db83221de3a263e30ffadd82f8f87ba80fd25b" }
+
           # Toolchain not found
           #- { os: linux, arch: riscv32gc, variant: gnu }
           # Toolchain not found
