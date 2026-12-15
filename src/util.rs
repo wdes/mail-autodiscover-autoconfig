@@ -16,7 +16,7 @@ pub fn get_custom_domains_list() -> String {
     }
 }
 
-pub fn get_config_for_domain(domain: &str) -> Config {
+pub fn get_config_for_domain(domain: &str) -> Config<'_> {
     let is_custom_host: bool = get_custom_domains_list()
         .split(',')
         .collect::<Vec<&str>>()
