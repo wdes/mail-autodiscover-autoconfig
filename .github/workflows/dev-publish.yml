@@ -28,7 +28,8 @@ jobs:
           name: mail-autodiscover-autoconfig/mail-autodiscover-autoconfig
           token: ${{ secrets.GITHUB_TOKEN }}
           # Keep latest N untagged images
-          untagged-keep-latest: 6
+          # Each run leaves up to 6, and edge can still use them until the next run ends
+          untagged-keep-latest: 30
 
   build-binaries:
     name: Build multi arch binaries (${{ matrix.arch }}-${{ matrix.variant }}) for ${{ matrix.os }}
@@ -192,6 +193,7 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+      # Do not delete the <arch>-edge tags after this: on ghcr.io that deletes the images of the manifest
       - name: Create the manifest
         # ghcr.io/wdes/mail-autodiscover-autoconfig/mail-autodiscover-autoconfig:ppc64le-edge \
         run: |
@@ -205,31 +207,3 @@ jobs:
         run: docker manifest push ghcr.io/wdes/mail-autodiscover-autoconfig/mail-autodiscover-autoconfig:edge
       - name: Inspect the manifest
         run: docker manifest inspect ghcr.io/wdes/mail-autodiscover-autoconfig/mail-autodiscover-autoconfig:edge
-
-  tags-cleanup:
-    runs-on: ubuntu-latest
-    needs: create-final-image
-    name: Cleanup build tags
-    environment:
-      name: "github-registry"
-      url: https://github.com/orgs/wdes/packages?repo_name=mail-autodiscover-autoconfig
-    strategy:
-      fail-fast: false
-      max-parallel: 1
-      matrix:
-        include:
-          - { platform: "linux/arm/v6", internal-tag: "armv6" }
-          - { platform: "linux/arm/v7", internal-tag: "armv7" }
-          - { platform: "linux/arm64/v8", internal-tag: "arm64v8" }
-          - { platform: "linux/386", internal-tag: "386" }
-          # Does not finish building
-          #- { platform: "linux/ppc64le", internal-tag: "ppc64le" }
-          - { platform: "linux/amd64", internal-tag: "amd64" }
-    steps:
-      - name: Delete build tag
-        uses: bots-house/ghcr-delete-image-action@v1.1.0
-        with:
-          owner: wdes
-          name: mail-autodiscover-autoconfig/mail-autodiscover-autoconfig
-          token: ${{ secrets.GITHUB_TOKEN }}
-          tag: ${{ matrix.internal-tag }}-edge
