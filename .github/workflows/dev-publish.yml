@@ -125,7 +125,7 @@ jobs:
           retention-days: 1
 
   build-image:
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.run-on }}
     environment:
       name: "github-registry"
       url: https://github.com/orgs/wdes/packages?repo_name=mail-autodiscover-autoconfig
@@ -134,14 +134,13 @@ jobs:
       max-parallel: 4
       matrix:
         include:
-          - { platform: "linux/arm/v6", internal-tag: "armv6" }
-          - { platform: "linux/arm/v7", internal-tag: "armv7" }
+          - { platform: "linux/arm/v6", internal-tag: "armv6", run-on: "ubuntu-latest" }
+          - { platform: "linux/arm/v7", internal-tag: "armv7", run-on: "ubuntu-latest" }
+          - { platform: "linux/arm64/v8", internal-tag: "arm64v8", run-on: "ubuntu-24.04-arm" }
+          - { platform: "linux/386", internal-tag: "386", run-on: "ubuntu-latest" }
           # Does not finish building
-          #- { platform: "linux/arm64/v8", internal-tag: "arm64v8" }
-          - { platform: "linux/386", internal-tag: "386" }
-          # Does not finish building
-          #- { platform: "linux/ppc64le", internal-tag: "ppc64le" }
-          - { platform: "linux/amd64", internal-tag: "amd64" }
+          #- { platform: "linux/ppc64le", internal-tag: "ppc64le", run-on: "ubuntu-latest" }
+          - { platform: "linux/amd64", internal-tag: "amd64", run-on: "ubuntu-latest" }
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -186,10 +185,10 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
       - name: Create the manifest
-        # ghcr.io/wdes/mail-autodiscover-autoconfig/mail-autodiscover-autoconfig:arm64v8-edge \
         # ghcr.io/wdes/mail-autodiscover-autoconfig/mail-autodiscover-autoconfig:ppc64le-edge \
         run: |
           docker manifest create ghcr.io/wdes/mail-autodiscover-autoconfig/mail-autodiscover-autoconfig:edge \
+              ghcr.io/wdes/mail-autodiscover-autoconfig/mail-autodiscover-autoconfig:arm64v8-edge \
               ghcr.io/wdes/mail-autodiscover-autoconfig/mail-autodiscover-autoconfig:armv6-edge \
               ghcr.io/wdes/mail-autodiscover-autoconfig/mail-autodiscover-autoconfig:armv7-edge \
               ghcr.io/wdes/mail-autodiscover-autoconfig/mail-autodiscover-autoconfig:386-edge \
@@ -213,8 +212,7 @@ jobs:
         include:
           - { platform: "linux/arm/v6", internal-tag: "armv6" }
           - { platform: "linux/arm/v7", internal-tag: "armv7" }
-          # Does not finish building
-          #- { platform: "linux/arm64/v8", internal-tag: "arm64v8" }
+          - { platform: "linux/arm64/v8", internal-tag: "arm64v8" }
           - { platform: "linux/386", internal-tag: "386" }
           # Does not finish building
           #- { platform: "linux/ppc64le", internal-tag: "ppc64le" }

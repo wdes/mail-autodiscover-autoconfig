@@ -14,20 +14,19 @@ jobs:
     environment:
       name: "docker-hub"
       url: https://hub.docker.com/r/wdes/mail-autodiscover-autoconfig
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.run-on }}
     strategy:
       fail-fast: false
       max-parallel: 4
       matrix:
         include:
-          - { platform: "linux/arm/v6", internal-tag: "armv6" }
-          - { platform: "linux/arm/v7", internal-tag: "armv7" }
+          - { platform: "linux/arm/v6", internal-tag: "armv6", run-on: "ubuntu-latest" }
+          - { platform: "linux/arm/v7", internal-tag: "armv7", run-on: "ubuntu-latest" }
+          - { platform: "linux/arm64/v8", internal-tag: "arm64v8", run-on: "ubuntu-24.04-arm" }
+          - { platform: "linux/386", internal-tag: "386", run-on: "ubuntu-latest" }
           # Does not finish building
-          #- { platform: "linux/arm64/v8", internal-tag: "arm64v8" }
-          - { platform: "linux/386", internal-tag: "386" }
-          # Does not finish building
-          #- { platform: "linux/ppc64le", internal-tag: "ppc64le" }
-          - { platform: "linux/amd64", internal-tag: "amd64" }
+          #- { platform: "linux/ppc64le", internal-tag: "ppc64le", run-on: "ubuntu-latest" }
+          - { platform: "linux/amd64", internal-tag: "amd64", run-on: "ubuntu-latest" }
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -72,12 +71,12 @@ jobs:
           username: ${{ secrets.DOCKER_HUB_USER }}
           password: ${{ secrets.DOCKER_HUB_PASSWORD }}
       - name: Create and push the manifests
-        # docker.io/wdes/mail-autodiscover-autoconfig:arm64v8-latest \
         # docker.io/wdes/mail-autodiscover-autoconfig:ppc64le-latest \
         run: |
           # The release tag without the "v": v1.2.3 -> 1.2.3
           for TAG in "${GITHUB_REF_NAME#v}" latest; do
             docker manifest create "docker.io/wdes/mail-autodiscover-autoconfig:${TAG}" \
+                docker.io/wdes/mail-autodiscover-autoconfig:arm64v8-latest \
                 docker.io/wdes/mail-autodiscover-autoconfig:armv6-latest \
                 docker.io/wdes/mail-autodiscover-autoconfig:armv7-latest \
                 docker.io/wdes/mail-autodiscover-autoconfig:386-latest \
@@ -102,8 +101,7 @@ jobs:
         include:
           - { platform: "linux/arm/v6", internal-tag: "armv6" }
           - { platform: "linux/arm/v7", internal-tag: "armv7" }
-          # Does not finish building
-          #- { platform: "linux/arm64/v8", internal-tag: "arm64v8" }
+          - { platform: "linux/arm64/v8", internal-tag: "arm64v8" }
           - { platform: "linux/386", internal-tag: "386" }
           # Does not finish building
           #- { platform: "linux/ppc64le", internal-tag: "ppc64le" }
@@ -133,7 +131,7 @@ jobs:
       - name: Remove PR container image via hub-tool
         run: |
           ./hub-tool tag rm --verbose --force docker.io/wdes/mail-autodiscover-autoconfig:${{ matrix.internal-tag }}-latest || true
-          ./hub-tool tag ls --verbose ocker.io/wdes/mail-autodiscover-autoconfig
+          ./hub-tool tag ls --verbose docker.io/wdes/mail-autodiscover-autoconfig
       - name: Logout hub-tool
         if: always()
         run: rm ~/.docker/config.json
