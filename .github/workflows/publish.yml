@@ -29,6 +29,9 @@ jobs:
           - { platform: "linux/386", internal-tag: "386", run-on: "ubuntu-latest", use-qemu: true }
           # Does not finish building
           #- { platform: "linux/ppc64le", internal-tag: "ppc64le", run-on: "ubuntu-latest", use-qemu: true }
+          # Not enabled yet
+          #- { platform: "linux/riscv64", internal-tag: "riscv64", run-on: "ubuntu-latest", use-qemu: true }
+          #- { platform: "linux/s390x", internal-tag: "s390x", run-on: "ubuntu-latest", use-qemu: true }
           - { platform: "linux/amd64", internal-tag: "amd64", run-on: "ubuntu-latest", use-qemu: false }
     steps:
       - name: Checkout repository
@@ -79,7 +82,10 @@ jobs:
           username: ${{ secrets.DOCKER_HUB_USER }}
           password: ${{ secrets.DOCKER_HUB_PASSWORD }}
       - name: Create and push the manifests
+        # Not enabled yet:
         # docker.io/wdes/mail-autodiscover-autoconfig:ppc64le-latest \
+        # docker.io/wdes/mail-autodiscover-autoconfig:riscv64-latest \
+        # docker.io/wdes/mail-autodiscover-autoconfig:s390x-latest \
         env:
           DOCKER_CLI_EXPERIMENTAL: enabled
         run: |
@@ -115,6 +121,9 @@ jobs:
           - { platform: "linux/386", internal-tag: "386" }
           # Does not finish building
           #- { platform: "linux/ppc64le", internal-tag: "ppc64le" }
+          # Not enabled yet
+          #- { platform: "linux/riscv64", internal-tag: "riscv64" }
+          #- { platform: "linux/s390x", internal-tag: "s390x" }
           - { platform: "linux/amd64", internal-tag: "amd64" }
     steps:
       - name: Install Docker hub-tool

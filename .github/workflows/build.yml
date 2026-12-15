@@ -27,6 +27,9 @@ jobs:
                   - { platform: "linux/amd64", internal-tag: "amd64", run-on: "ubuntu-latest", use-qemu: false }
                   # Does not finish building
                   #- { platform: "linux/ppc64le", internal-tag: "ppc64le", run-on: "ubuntu-latest", use-qemu: true }
+                  # Not enabled yet
+                  #- { platform: "linux/riscv64", internal-tag: "riscv64", run-on: "ubuntu-latest", use-qemu: true }
+                  #- { platform: "linux/s390x", internal-tag: "s390x", run-on: "ubuntu-latest", use-qemu: true }
                   # Do not use arm to build armv6, it is much slower
                   - { platform: "linux/arm/v6", internal-tag: "armv6", run-on: "ubuntu-latest", use-qemu: true }
                   - { platform: "linux/arm/v7", internal-tag: "armv7", run-on: "ubuntu-latest", use-qemu: true }
