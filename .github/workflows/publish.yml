@@ -3,6 +3,9 @@ name: Publish release artifacts and Docker image
 permissions:
   contents: read
 
+env:
+  RUST_VERSION: "1.96.1"
+
 on:
   release:
     types:
@@ -186,49 +189,24 @@ jobs:
           - { os: linux, arch: powerpc64le, variant: gnu }
 
           # sparc64-gnu fails with "undefined reference to `getrandom`" (needs
-          # glibc >= 2.25): actions-rs/cargo@v1 installs cross 0.2.5 from
-          # crates.io (version cannot be pinned, actions-rs/cargo#156), whose
-          # sparc64 image ships glibc 2.23 — see cross-rs/cross#1648:
+          # glibc >= 2.25): cross 0.2.5 (latest release) ships a glibc 2.23
+          # image for this target — see cross-rs/cross#1648:
           # https://github.com/cross-rs/cross/issues/1648
           #- { os: linux, arch: sparc64, variant: gnu }
 
 
     steps:
-      - name: Cache cargo registry
-        uses: actions/cache@v6
-        with:
-          path: ~/.cargo/registry
-          key: ${{ runner.os }}-cargo-registry-${{ hashFiles('**/Cargo.lock') }}
-          restore-keys: ${{ runner.os }}-cargo-registry-
-      - name: Cache cargo index
-        uses: actions/cache@v6
-        with:
-          path: ~/.cargo/git
-          key: ${{ runner.os }}-cargo-index-${{ hashFiles('**/Cargo.lock') }}
-          restore-keys: ${{ runner.os }}-cargo-index-
-      - name: Cache cargo build
-        uses: actions/cache@v6
-        with:
-          path: target
-          key: ${{ runner.os }}-cargo-build-target-${{ matrix.arch }}-${{ matrix.variant }}-${{ hashFiles('**/Cargo.lock') }}
-          restore-keys: ${{ runner.os }}-cargo-build-target-${{ matrix.arch }}-${{ matrix.variant }}-
       - name: Checkout repository
         uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - name: Set up toolchain
-        uses: actions-rs/toolchain@v1
-        with:
-          profile: minimal
-          toolchain: 1.96.1
-          override: true
-          target: ${{ matrix.arch }}-unknown-${{ matrix.os }}-${{ matrix.variant }}
       - name: Build
-        uses: actions-rs/cargo@v1
+        uses: houseabsolute/actions-rust-cross@v1.0.8
         with:
-          use-cross: true
           command: build
-          args: --release --locked --target ${{ matrix.arch }}-unknown-${{ matrix.os }}-${{ matrix.variant }}
+          target: ${{ matrix.arch }}-unknown-${{ matrix.os }}-${{ matrix.variant }}
+          toolchain: ${{ env.RUST_VERSION }}
+          args: "--release --locked"
 
       - name: Create builds folder
         run: mkdir ./builds
