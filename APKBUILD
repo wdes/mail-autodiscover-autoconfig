@@ -1,7 +1,7 @@
 # Contributor: William Desportes <williamdes@wdes.fr>
 # Maintainer: William Desportes <williamdes@wdes.fr>
 pkgname=mail-autodiscover-autoconfig
-pkgver=1.6.1
+pkgver="$(sed -n 's/^version = "\([^"]*\)"/\1/p' "${startdir:-.}/Cargo.toml" | head -n 1)"
 pkgrel=0
 pkgdesc="Dynamic autodiscover XML and autoconfig XML web server"
 url="https://github.com/wdes/mail-autodiscover-autoconfig"
