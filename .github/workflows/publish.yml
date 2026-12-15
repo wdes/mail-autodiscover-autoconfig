@@ -71,18 +71,20 @@ jobs:
           registry: docker.io
           username: ${{ secrets.DOCKER_HUB_USER }}
           password: ${{ secrets.DOCKER_HUB_PASSWORD }}
-      - name: Create the manifest
+      - name: Create and push the manifests
         # docker.io/wdes/mail-autodiscover-autoconfig:arm64v8-latest \
         # docker.io/wdes/mail-autodiscover-autoconfig:ppc64le-latest \
         run: |
-          docker manifest create docker.io/wdes/mail-autodiscover-autoconfig:latest \
-              docker.io/wdes/mail-autodiscover-autoconfig:armv6-latest \
-              docker.io/wdes/mail-autodiscover-autoconfig:armv7-latest \
-              docker.io/wdes/mail-autodiscover-autoconfig:386-latest \
-              docker.io/wdes/mail-autodiscover-autoconfig:amd64-latest \
-              --amend
-      - name: Push the manifest
-        run: docker manifest push docker.io/wdes/mail-autodiscover-autoconfig:latest
+          # The release tag without the "v": v1.2.3 -> 1.2.3
+          for TAG in "${GITHUB_REF_NAME#v}" latest; do
+            docker manifest create "docker.io/wdes/mail-autodiscover-autoconfig:${TAG}" \
+                docker.io/wdes/mail-autodiscover-autoconfig:armv6-latest \
+                docker.io/wdes/mail-autodiscover-autoconfig:armv7-latest \
+                docker.io/wdes/mail-autodiscover-autoconfig:386-latest \
+                docker.io/wdes/mail-autodiscover-autoconfig:amd64-latest \
+                --amend
+            docker manifest push "docker.io/wdes/mail-autodiscover-autoconfig:${TAG}"
+          done
       - name: Inspect the manifest
         run: docker manifest inspect docker.io/wdes/mail-autodiscover-autoconfig:latest
 
