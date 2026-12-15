@@ -12,7 +12,7 @@
             <key>EmailAccountType</key>
             <string>EmailTypeIMAP</string>
             <key>EmailAddress</key>
-            <string>{{ email_address }}</string>
+            <string>{{ email_address | escape_xml }}</string>
             <key>IncomingMailServerAuthentication</key>
             <string>EmailAuthPassword</string>
             <key>IncomingMailServerHostName</key>
@@ -22,7 +22,7 @@
             <key>IncomingMailServerUseSSL</key>
             <true/>
             <key>IncomingMailServerUsername</key>
-            <string>{{ username }}</string>
+            <string>{{ username | escape_xml }}</string>
             <key>OutgoingMailServerAuthentication</key>
             <string>EmailAuthPassword</string>
             <key>OutgoingMailServerHostName</key>
@@ -32,11 +32,11 @@
             <key>OutgoingMailServerUseSSL</key>
             <true/>
             <key>OutgoingMailServerUsername</key>
-            <string>{{ username }}</string>
+            <string>{{ username | escape_xml }}</string>
             <key>OutgoingPasswordSameAsIncomingPassword</key>
             <true/>
             <key>PayloadDescription</key>
-            <string>Email account configuration for {{ email_address }}</string>
+            <string>Email account configuration for {{ email_address | escape_xml }}</string>
             <key>PayloadDisplayName</key>
             <string>{{ display_name }}</string>
             <key>PayloadIdentifier</key>
@@ -58,7 +58,7 @@
         </dict>
     </array>
     <key>PayloadDescription</key>
-    <string>Email account configuration for {{ email_address }}</string>
+    <string>Email account configuration for {{ email_address | escape_xml }}</string>
     <key>PayloadDisplayName</key>
     <string>{{ display_name }}</string>
     <key>PayloadIdentifier</key>

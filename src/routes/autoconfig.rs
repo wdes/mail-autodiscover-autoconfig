@@ -265,6 +265,49 @@ pub fn mail_autodiscover_apple_mobileconfig(host: HostHeader, email: &str) -> Ap
 #[cfg(test)]
 mod tests {
     use super::*;
+    use rocket::http::{Header, Status};
+    use rocket::local::blocking::Client;
+
+    #[test]
+    fn test_apple_mobileconfig_escapes_email() {
+        temp_env::with_vars(
+            vec![
+                ("CUSTOM_DOMAINS", None),
+                ("IMAP_HOSTNAME", Some("imap.custom.tld")),
+                ("POP_HOSTNAME", Some("pop.custom.tld")),
+                ("SMTP_HOSTNAME", Some("smtp.custom.tld")),
+                ("APPLE_MAIL_UUID", Some("mail-uuid")),
+                ("APPLE_PROFILE_UUID", Some("profile-uuid")),
+            ],
+            || {
+                let rocket = rocket::build()
+                    .attach(Template::fairing())
+                    .mount("/", routes![mail_autodiscover_apple_mobileconfig]);
+                let client = Client::tracked(rocket).unwrap();
+                let get = |uri: &'static str| {
+                    let response = client
+                        .get(uri)
+                        .header(Header::new("Host", "autoconfig.example.org"))
+                        .dispatch();
+                    assert_eq!(Status::Ok, response.status());
+                    response.into_string().unwrap()
+                };
+
+                // user@example.org
+                let profile = get("/email.mobileconfig?email=user%40example.org");
+                assert_eq!(
+                    3,
+                    profile.matches("<string>user@example.org</string>").count()
+                );
+
+                // a</string><key>Injected</key><string>b&c
+                let profile = get("/email.mobileconfig?email=a%3C%2Fstring%3E%3Ckey%3EInjected%3C%2Fkey%3E%3Cstring%3Eb%26c");
+                assert!(!profile.contains("<key>Injected</key>"));
+                assert!(profile.contains("&lt;key&gt;Injected&lt;"));
+                assert!(profile.contains("b&amp;c</string>"));
+            },
+        );
+    }
 
     #[test]
     fn test_get_config_for_domain() {
