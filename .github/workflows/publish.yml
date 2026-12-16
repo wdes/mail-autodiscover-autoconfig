@@ -84,9 +84,15 @@ jobs:
         # Not enabled yet: ppc64le-latest
         env:
           DOCKER_CLI_EXPERIMENTAL: enabled
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
         run: |
+          if [ -z "$RELEASE_TAG" ]; then
+            echo "::error::No release tag name found"
+            exit 1
+          fi
           # The release tag without the "v": v1.2.3 -> 1.2.3
-          for TAG in "${GITHUB_REF_NAME#v}" latest; do
+          VERSION="${RELEASE_TAG#v}"
+          for TAG in "$VERSION" latest; do
             docker manifest create "docker.io/wdes/mail-autodiscover-autoconfig:${TAG}" \
                 docker.io/wdes/mail-autodiscover-autoconfig:arm64v8-latest \
                 docker.io/wdes/mail-autodiscover-autoconfig:armv6-latest \
