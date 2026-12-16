@@ -5,11 +5,22 @@ permissions:
 
 env:
   RUST_VERSION: "1.96.1"
+  RELEASE_TAG: ${{ github.event.release.tag_name || github.event.inputs.tag }}
 
 on:
   release:
     types:
       - published
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to publish (e.g. v1.7.0)"
+        required: true
+        type: string
+
+concurrency:
+  group: publish-release-${{ github.event.release.tag_name || github.event.inputs.tag }}
+  cancel-in-progress: false
 
 jobs:
   build-image:
@@ -17,40 +28,57 @@ jobs:
     environment:
       name: "docker-hub"
       url: https://hub.docker.com/r/wdes/mail-autodiscover-autoconfig
+    permissions:
+      contents: write
     runs-on: ${{ matrix.run-on }}
     strategy:
       fail-fast: false
       max-parallel: 4
       matrix:
         include:
-          - { platform: "linux/arm/v6", internal-tag: "armv6", run-on: "ubuntu-latest", use-qemu: true }
-          - { platform: "linux/arm/v7", internal-tag: "armv7", run-on: "ubuntu-latest", use-qemu: true }
-          - { platform: "linux/arm64/v8", internal-tag: "arm64v8", run-on: "ubuntu-24.04-arm", use-qemu: false }
-          - { platform: "linux/386", internal-tag: "386", run-on: "ubuntu-latest", use-qemu: true }
+          - { platform: "linux/arm/v6", internal-tag: "armv6", binary-target: "arm-unknown-linux-musleabihf", run-on: "ubuntu-latest", use-qemu: true }
+          - { platform: "linux/arm/v7", internal-tag: "armv7", binary-target: "armv7-unknown-linux-musleabihf", run-on: "ubuntu-latest", use-qemu: true }
+          - { platform: "linux/arm64/v8", internal-tag: "arm64v8", binary-target: "aarch64-unknown-linux-musl", run-on: "ubuntu-24.04-arm", use-qemu: false }
+          - { platform: "linux/386", internal-tag: "386", binary-target: "i586-unknown-linux-musl", run-on: "ubuntu-latest", use-qemu: true }
           # Does not finish building
-          #- { platform: "linux/ppc64le", internal-tag: "ppc64le", run-on: "ubuntu-latest", use-qemu: true }
-          - { platform: "linux/riscv64", internal-tag: "riscv64", run-on: "ubuntu-latest", use-qemu: true }
-          - { platform: "linux/s390x", internal-tag: "s390x", run-on: "ubuntu-latest", use-qemu: true }
-          - { platform: "linux/amd64", internal-tag: "amd64", run-on: "ubuntu-latest", use-qemu: false }
+          #- { platform: "linux/ppc64le", internal-tag: "ppc64le", binary-target: "powerpc64le-unknown-linux-musl", run-on: "ubuntu-latest", use-qemu: true }
+          - { platform: "linux/riscv64", internal-tag: "riscv64", binary-target: "riscv64gc-unknown-linux-musl", run-on: "ubuntu-latest", use-qemu: true }
+          - { platform: "linux/s390x", internal-tag: "s390x", binary-target: "s390x-unknown-linux-musl", run-on: "ubuntu-latest", use-qemu: true }
+          - { platform: "linux/amd64", internal-tag: "amd64", binary-target: "x86_64-unknown-linux-musl", run-on: "ubuntu-latest", use-qemu: false }
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v7
-        with:
-          persist-credentials: false
       - name: Login to the registry
         uses: docker/login-action@v4
         with:
           registry: docker.io
           username: ${{ secrets.DOCKER_HUB_USER }}
           password: ${{ secrets.DOCKER_HUB_PASSWORD }}
+      - name: Check if the image already exists
+        id: image
+        env:
+          IMAGE: "docker.io/wdes/mail-autodiscover-autoconfig:${{ matrix.internal-tag }}-latest"
+        run: |
+          if docker manifest inspect "$IMAGE" >/dev/null 2>&1; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+            echo "$IMAGE already exists, skipping the image build"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Checkout repository
+        if: ${{ steps.image.outputs.exists != 'true' }}
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ env.RELEASE_TAG }}
+          persist-credentials: false
       # https://github.com/docker/setup-qemu-action
       - name: Set up QEMU
+        if: ${{ matrix.use-qemu && steps.image.outputs.exists != 'true' }}
         uses: docker/setup-qemu-action@v4
-        if: ${{ matrix.use-qemu }}
       # https://github.com/docker/setup-buildx-action
       - name: Set up Docker Buildx
+        if: ${{ steps.image.outputs.exists != 'true' }}
         uses: docker/setup-buildx-action@v4
       - name: Build and push image
+        if: ${{ steps.image.outputs.exists != 'true' }}
         run: make docker-build
         env:
           DOCKER_BUILDKIT: 1
@@ -65,6 +93,34 @@ jobs:
           EXTRA_ARGS: "--provenance=false"
           CACHE_FROM: "type=gha,scope=${{ matrix.internal-tag }}"
           CACHE_TO: "type=gha,mode=max,scope=${{ matrix.internal-tag }}"
+      - name: Check if the release binary already exists
+        id: asset
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          ASSET_NAME: "mail-autodiscover-autoconfig_${{ matrix.binary-target }}"
+        run: |
+          if gh release view "$RELEASE_TAG" --json assets --jq '.assets[].name' 2>/dev/null | grep -Fxq "$ASSET_NAME"; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+            echo "$ASSET_NAME already exists, skipping extraction"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Extract the binary from the image
+        if: ${{ steps.asset.outputs.exists != 'true' }}
+        run: |
+          docker pull --platform "${{ matrix.platform }}" "docker.io/wdes/mail-autodiscover-autoconfig:${{ matrix.internal-tag }}-latest"
+          container_id="$(docker create --platform "${{ matrix.platform }}" "docker.io/wdes/mail-autodiscover-autoconfig:${{ matrix.internal-tag }}-latest")"
+          docker cp "$container_id:/usr/bin/mail-autodiscover-autoconfig" "mail-autodiscover-autoconfig_${{ matrix.binary-target }}"
+          docker rm "$container_id"
+      - name: Upload the binary to the release
+        if: ${{ steps.asset.outputs.exists != 'true' }}
+        uses: svenstaro/upload-release-action@v2
+        with:
+          repo_token: ${{ secrets.GITHUB_TOKEN }}
+          file: "mail-autodiscover-autoconfig_${{ matrix.binary-target }}"
+          tag: ${{ env.RELEASE_TAG }}
+          overwrite: true
 
   create-final-image:
     environment:
@@ -84,7 +140,6 @@ jobs:
         # Not enabled yet: ppc64le-latest
         env:
           DOCKER_CLI_EXPERIMENTAL: enabled
-          RELEASE_TAG: ${{ github.event.release.tag_name }}
         run: |
           if [ -z "$RELEASE_TAG" ]; then
             echo "::error::No release tag name found"
@@ -168,11 +223,10 @@ jobs:
       max-parallel: 4
       matrix:
         include:
+          # musl binaries for Alpine platforms are extracted from the Docker images
           - { os: linux, arch: x86_64, variant: gnu }
-          - { os: linux, arch: x86_64, variant: musl }
 
           - { os: linux, arch: aarch64, variant: gnu }
-          - { os: linux, arch: aarch64, variant: musl }
 
           - { os: linux, arch: riscv64gc, variant: gnu }
           # cross 0.2.5 has no loongarch64 image, use the newer cross commit
@@ -181,12 +235,10 @@ jobs:
           - { os: linux, arch: arm, variant: gnueabi }
           - { os: linux, arch: arm, variant: gnueabihf }
           - { os: linux, arch: arm, variant: musleabi }
-          - { os: linux, arch: arm, variant: musleabihf }
 
           - { os: linux, arch: armv7, variant: gnueabi }
           - { os: linux, arch: armv7, variant: gnueabihf }
           - { os: linux, arch: armv7, variant: musleabi }
-          - { os: linux, arch: armv7, variant: musleabihf }
 
           - { os: linux, arch: s390x, variant: gnu }
 
@@ -194,7 +246,6 @@ jobs:
           - { os: linux, arch: armv5te, variant: musleabi }
 
           - { os: linux, arch: i586, variant: gnu }
-          - { os: linux, arch: i586, variant: musl }
 
           - { os: linux, arch: i686, variant: gnu }
 
@@ -205,11 +256,27 @@ jobs:
 
 
     steps:
+      - name: Check if the release binary already exists
+        id: asset
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          ASSET_NAME: "mail-autodiscover-autoconfig_${{ matrix.arch }}-unknown-${{ matrix.os }}-${{ matrix.variant }}"
+        run: |
+          if gh release view "$RELEASE_TAG" --json assets --jq '.assets[].name' 2>/dev/null | grep -Fxq "$ASSET_NAME"; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+            echo "$ASSET_NAME already exists, skipping"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
       - name: Checkout repository
+        if: ${{ steps.asset.outputs.exists != 'true' }}
         uses: actions/checkout@v7
         with:
+          ref: ${{ env.RELEASE_TAG }}
           persist-credentials: false
       - name: Build
+        if: ${{ steps.asset.outputs.exists != 'true' }}
         uses: houseabsolute/actions-rust-cross@v1
         with:
           command: build
@@ -217,25 +284,26 @@ jobs:
           toolchain: ${{ env.RUST_VERSION }}
           cross-version: ${{ matrix.cross-version }}
           args: "--release --locked"
-
       - name: Create builds folder
+        if: ${{ steps.asset.outputs.exists != 'true' }}
         run: mkdir ./builds
-
       - name: Rename file
+        if: ${{ steps.asset.outputs.exists != 'true' }}
         run: mv ./target/${{ matrix.arch }}-unknown-${{ matrix.os }}-${{ matrix.variant }}/release/mail-autodiscover-autoconfig ./builds/mail-autodiscover-autoconfig_${{ matrix.arch }}-unknown-${{ matrix.os }}-${{ matrix.variant }}
-
       - name: Upload Artifact
+        if: ${{ steps.asset.outputs.exists != 'true' }}
         uses: actions/upload-artifact@v7
         with:
           name: mail-autodiscover-autoconfig_${{ matrix.arch }}-unknown-${{ matrix.os }}-${{ matrix.variant }}.tgz
           path: ./builds/*
           if-no-files-found: error
           retention-days: 1
-
       - name: Upload binaries to release
+        if: ${{ steps.asset.outputs.exists != 'true' }}
         uses: svenstaro/upload-release-action@v2
         with:
           repo_token: ${{ secrets.GITHUB_TOKEN }}
           file: builds/*
           file_glob: true
-          tag: ${{ github.ref }}
+          tag: ${{ env.RELEASE_TAG }}
+          overwrite: true
